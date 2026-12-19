@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Street Fighter 6 對戰紀錄</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:#f5f6f8;color:#1c1e24}
+.wrap{max-width:860px;margin:0 auto;padding:12px}
+.card{background:#fff;border:1px solid #dde1e8;border-radius:14px;padding:14px;margin:12px 0}
+h1{font-size:22px;margin:6px 0}h2{font-size:17px;margin:0 0 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+select,input,button{font-size:15px;padding:9px 10px;border:1px solid #ccd2dc;border-radius:10px;background:#eef0f4;color:#1c1e24}
+button{cursor:pointer;background:#fff}button:active{transform:scale(.98)}
+.primary{background:#d92d20;color:#fff;border-color:#d92d20;font-weight:700}
+.tag{display:inline-block;padding:3px 9px;border-radius:99px;background:#eef0f4;font-size:13px}
+.tag.warn{background:#fff1d6;color:#8a5a00}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.grid button.sel{background:#1c1e24;color:#fff;font-weight:700}
+.results{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.results button{padding:14px 8px;font-weight:700}
+.win{color:#d92d20}.lose{color:#12805c}
+.bar{height:12px;background:#eef0f4;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:#d92d20}
+.big{font-size:30px;font-weight:800}
+table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
+th,td{padding:7px 8px;border-bottom:1px solid #e6e9ef;text-align:right}th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.stat{background:#f7f8fa;border-radius:10px;padding:10px}.stat b{font-size:20px;display:block}
+small{color:#667085}.done{background:#ffe9e7!important;border-color:#f3b3ad!important}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1c1e24;color:#fff;padding:12px 18px;border-radius:12px;display:none;z-index:9;max-width:92vw;text-align:center}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:8}
+.modal .box{background:#fff;border-radius:14px;padding:18px;max-width:90vw}
+input[type=password],input[type=text]{flex:1;min-width:180px}
+</style></head><body><div class="wrap">
+<h1>Street Fighter 6 對戰紀錄</h1>
+<div class="row"><span class="tag" id="syncTag">本地紀錄</span>
+<label>我的角色 <select id="myChar"></select></label>
+<button id="csvBtn">匯出 CSV</button><button id="jsonBtn">備份 JSON</button>
+<label class="tag" style="cursor:pointer">匯入備份<input type="file" id="importFile" accept=".json,application/json" hidden></label></div>
+
+<div class="card" id="goalCard"><h2>每日目標</h2>
+<div class="row"><label>目標角色 <select id="goalChar"></select></label>
+<label>每天 <input id="goalWins" type="number" min="1" style="width:70px"> W</label></div>
+<p><span class="big" id="todayW">0</span> <span id="todayLine"></span></p>
+<div class="bar"><i id="goalBar" style="width:0%"></i></div>
+<p id="goalMsg"></p><p id="streakLine"></p>
+<div id="doneList"></div></div>
+
+<div class="card"><h2>計時器</h2>
+<div class="row"><span class="big" id="timerText">0:00:00</span>
+<button id="timerBtn" class="primary">開始</button><small>今日遊玩時間</small></div></div>
+
+<div class="card"><h2>選擇對手</h2><div class="grid" id="oppGrid"></div></div>
+
+<div class="card"><h2>記錄一組</h2>
+<p id="vsLine">先選對手</p>
+<div class="row"><label>日期 <input type="date" id="dateInput"></label>
+<span class="tag warn" id="backTag" hidden></span>
+<button id="todayBtn" hidden>回到今天</button></div>
+<div class="results" id="resultBtns" style="margin-top:10px"></div>
+<div class="row" style="margin-top:10px"><button id="delLast">刪除上一筆</button><span id="saveMsg"></span></div></div>
+
+<div class="card"><h2>統計</h2>
+<div class="row"><label>只看我的角色 <select id="filterChar"></select></label></div>
+<div class="stats" id="totals" style="margin-top:10px"></div>
+<h2 style="margin-top:16px">對各角色戰績</h2><div class="scroll"><table id="perChar"></table></div>
+<h2 style="margin-top:16px">每日統計</h2><div class="scroll"><table id="perDay"></table></div></div>
+
+<div class="card"><h2>對戰歷史</h2><div class="scroll"><table id="history"></table></div></div>
+
+<div class="card"><h2>跨裝置同步（GitHub Gist）</h2>
+<p><small>填入你自己的 GitHub token（需要 gist 權限）後，紀錄會同步到你的 secret Gist；其他裝置打開這個網址、填同一個 token 和 Gist ID，就能看到同一份紀錄。token 只存在這台裝置的瀏覽器，不會上傳到公開網站。沒填 token 時先存在這台裝置。</small></p>
+<div class="row"><input type="password" id="syncToken" placeholder="GitHub token（gist 權限）" autocomplete="off">
+<input type="text" id="syncGist" placeholder="Gist ID（第一次同步自動建立）"></div>
+<div class="row" style="margin-top:8px"><button id="syncBtn" class="primary">立即同步</button>
+<button id="syncClear">清除同步設定</button><span id="syncMsg"></span></div></div>
+</div>
+<div id="toast"></div>
+<div class="modal" id="modal"><div class="box"><p id="modalText"></p>
+<div class="row"><button id="modalCancel">取消</button><button id="modalOk" class="primary">確定</button></div></div></div>
+
+<script>
+const CHARS=["A.K.I.","Akuma","Alex","Arjun","Blanka","C. Viper","Cammy","Chun-Li","Dee Jay","Dhalsim","E. Honda","Ed","Elena","Guile","Ingrid","Jamie","JP","Juri","Ken","Kimberly","Lily","Luke","M. Bison","Mai","Manon","Marisa","Rashid","Ryu","Sagat","Terry","Yasmine","Zangief"];
+const SEED={"matches": [{"games": ["W", "W"], "id": 1795788147459, "me": "Terry", "opp": "Ryu", "result": "W", "time": "2026-11-26T14:02:27.459Z"}, {"early": true, "games": ["L"], "id": 1795786591129, "me": "Terry", "opp": "Ken", "result": "L", "time": "2026-11-27T13:36:31.129Z"}, {"games": ["L", "L"], "id": 1795786599786, "me": "Terry", "opp": "Zangief", "result": "L", "time": "2026-11-27T13:36:39.786Z"}, {"games": ["W", "L", "W"], "id": 1795786720254, "me": "Terry", "opp": "Akuma", "result": "W", "time": "2026-11-27T13:38:40.254Z"}, {"games": ["W", "W"], "id": 1795787313064, "me": "Terry", "opp": "Ryu", "result": "W", "time": "2026-11-27T13:48:33.064Z"}, {"games": ["W", "W"], "id": 1795787318864, "me": "Terry", "opp": "Ken", "result": "W", "time": "2026-11-27T13:48:38.864Z"}, {"games": ["W", "W"], "id": 1795787329353, "me": "Terry", "opp": "Alex", "result": "W", "time": "2026-11-27T13:48:49.353Z"}, {"games": ["W", "W"], "id": 1795787336519, "me": "Terry", "opp": "Sagat", "result": "W", "time": "2026-11-27T13:48:56.519Z"}, {"games": ["L", "W", "L"], "id": 1795787787356, "me": "Terry", "opp": "Jamie", "result": "L", "time": "2026-11-27T13:56:27.356Z"}, {"games": ["L", "L"], "id": 1795787798265, "me": "Terry", "opp": "Chun-Li", "result": "L", "time": "2026-11-27T13:56:38.265Z"}, {"games": ["L", "L"], "id": 1795787798361, "me": "Terry", "opp": "Chun-Li", "result": "L", "time": "2026-11-27T13:56:38.361Z"}, {"games": ["W", "L", "W"], "id": 1795787806661, "me": "Terry", "opp": "Ed", "result": "W", "time": "2026-11-27T13:56:46.661Z"}, {"games": ["L", "L"], "id": 1795787832451, "me": "Terry", "opp": "Luke", "result": "L", "time": "2026-11-27T13:57:12.451Z"}, {"games": ["L", "W", "L"], "id": 1795787837243, "me": "Terry", "opp": "Akuma", "result": "L", "time": "2026-11-27T13:57:17.243Z"}, {"games": ["L", "W", "L"], "id": 1795787837340, "me": "Terry", "opp": "Akuma", "result": "L", "time": "2026-11-27T13:57:17.340Z"}, {"games": ["W", "L", "W"], "id": 1795787844371, "me": "Terry", "opp": "JP", "result": "W", "time": "2026-11-27T13:57:24.371Z"}, {"games": ["L", "L"], "id": 1795841363328, "me": "Terry", "opp": "Cammy", "result": "L", "time": "2026-11-28T04:49:23.328Z"}, {"games": ["L", "W", "L"], "id": 1795841779940, "me": "Terry", "opp": "Ed", "result": "L", "time": "2026-11-28T04:56:19.940Z"}, {"games": ["W", "L", "W"], "id": 1795842253014, "me": "Terry", "opp": "Ken", "result": "W", "time": "2026-11-28T05:04:13.014Z"}, {"games": ["W", "L", "W"], "id": 1795842812541, "me": "Terry", "opp": "Ken", "result": "W", "time": "2026-11-28T05:13:32.541Z"}, {"games": ["W", "W"], "id": 1795866067774, "me": "Terry", "opp": "Alex", "result": "W", "time": "2026-11-28T11:41:07.774Z"}, {"games": ["L", "W", "L"], "id": 1795866390422, "me": "Terry", "opp": "Akuma", "result": "L", "time": "2026-11-28T11:46:30.422Z"}, {"games": ["W", "W"], "id": 1795866609731, "me": "Terry", "opp": "JP", "result": "W", "time": "2026-11-28T11:50:09.731Z"}, {"games": ["L", "L"], "id": 1795866921542, "me": "Terry", "opp": "Yasmine", "result": "L", "time": "2026-11-28T11:55:21.542Z"}, {"games": ["L", "L"], "id": 1795867241711, "me": "Terry", "opp": "Ed", "result": "L", "time": "2026-11-28T12:00:41.711Z"}, {"games": ["W", "L", "W"], "id": 1795867749909, "me": "Terry", "opp": "Sagat", "result": "W", "time": "2026-11-28T12:09:09.909Z"}, {"games": ["W", "W"], "id": 1795926242417, "me": "Terry", "opp": "Akuma", "result": "W", "time": "2026-11-29T04:24:02.417Z"}, {"games": ["W", "L", "W"], "id": 1795926599233, "me": "Terry", "opp": "Ryu", "result": "W", "time": "2026-11-29T04:29:59.233Z"}, {"games": ["W", "W"], "id": 1795926925747, "me": "Terry", "opp": "Zangief", "result": "W", "time": "2026-11-29T04:35:25.747Z"}, {"games": ["L", "W", "L"], "id": 1795927323638, "me": "Terry", "opp": "M. Bison", "result": "L", "time": "2026-11-29T04:42:03.638Z"}, {"early": true, "games": ["L"], "id": 1795927505790, "me": "Terry", "opp": "JP", "result": "L", "time": "2026-11-29T04:45:05.790Z"}, {"games": ["L", "L"], "id": 1795957947647, "me": "Terry", "opp": "Mai", "result": "L", "time": "2026-11-29T13:12:27.647Z"}, {"games": ["L", "L"], "id": 1795958176764, "me": "Terry", "opp": "Ryu", "result": "L", "time": "2026-11-29T13:16:16.764Z"}, {"games": ["W", "W"], "id": 1795958578150, "me": "Terry", "opp": "Terry", "result": "W", "time": "2026-11-29T13:22:58.150Z"}, {"games": ["W", "W"], "id": 1795958785956, "me": "Terry", "opp": "Akuma", "result": "W", "time": "2026-11-29T13:26:25.956Z"}, {"early": true, "games": ["L"], "id": 1796006744889, "me": "Terry", "opp": "Luke", "result": "L", "time": "2026-11-30T02:45:44.889Z"}, {"games": ["L", "W", "L"], "id": 1796007115034, "me": "Terry", "opp": "Ingrid", "result": "L", "time": "2026-11-30T02:51:55.034Z"}, {"games": ["L", "L"], "id": 1796007355961, "me": "Terry", "opp": "Cammy", "result": "L", "time": "2026-11-30T02:55:55.961Z"}, {"games": ["L", "L"], "id": 1796020023588, "me": "Terry", "opp": "Arjun", "result": "L", "time": "2026-11-30T06:27:03.588Z"}, {"games": ["L", "W", "L"], "id": 1796020660959, "me": "Terry", "opp": "Jamie", "result": "L", "time": "2026-11-30T06:37:40.959Z"}, {"games": ["W", "W"], "id": 1796021147555, "me": "Terry", "opp": "Akuma", "result": "W", "time": "2026-11-30T06:45:47.555Z"}, {"early": true, "games": ["W"], "id": 1796041701971, "me": "Terry", "opp": "Ingrid", "result": "W", "time": "2026-11-30T12:28:21.971Z"}, {"games": ["L", "W", "L"], "id": 1796042160614, "me": "Terry", "opp": "Jamie", "result": "L", "time": "2026-11-30T12:36:00.614Z"}, {"early": true, "games": ["W", "L"], "id": 1796042394762, "me": "Terry", "opp": "Zangief", "result": "D", "time": "2026-11-30T12:39:54.762Z"}, {"games": ["L", "L"], "id": 1796046825466, "me": "Terry", "opp": "Marisa", "result": "L", "time": "2026-11-30T13:53:45.466Z"}, {"games": ["L", "W", "L"], "id": 1796047304722, "me": "Terry", "opp": "Jamie", "result": "L", "time": "2026-11-30T14:01:44.722Z"}, {"games": ["L", "L"], "id": 1796047651968, "me": "Terry", "opp": "Jamie", "result": "L", "time": "2026-11-30T14:07:31.968Z"}, {"early": true, "games": ["W"], "id": 1796047870332, "me": "Terry", "opp": "Ryu", "result": "W", "time": "2026-11-30T14:11:10.332Z"}, {"games": ["W", "W"], "id": 1796048130935, "me": "Terry", "opp": "Cammy", "result": "W", "time": "2026-11-30T14:15:30.935Z"}, {"games": ["L", "L"], "id": 1796117688133, "me": "Terry", "opp": "Ryu", "result": "L", "time": "2026-12-01T09:34:48.133Z"}, {"games": ["W", "W"], "id": 1796118112182, "me": "Terry", "opp": "Juri", "result": "W", "time": "2026-12-01T09:41:52.182Z"}, {"games": ["W", "W"], "id": 1796118319510, "me": "Terry", "opp": "Rashid", "result": "W", "time": "2026-12-01T09:45:19.510Z"}, {"games": ["W", "W"], "id": 1796118745117, "me": "Terry", "opp": "Terry", "result": "W", "time": "2026-12-01T09:52:25.117Z"}, {"games": ["L", "L"], "id": 1796121891977, "me": "Terry", "opp": "Ingrid", "result": "L", "time": "2026-12-01T10:44:51.977Z"}, {"games": ["L", "L"], "id": 1796122114056, "me": "Terry", "opp": "Guile", "result": "L", "time": "2026-12-01T10:48:34.056Z"}, {"games": ["W", "L", "W"], "id": 1796122493368, "me": "Terry", "opp": "Sagat", "result": "W", "time": "2026-12-01T10:54:53.368Z"}, {"games": ["L", "W", "L"], "id": 1796122960859, "me": "Terry", "opp": "Mai", "result": "L", "time": "2026-12-01T11:02:40.859Z"}, {"early": true, "games": ["W"], "id": 1796131042990, "me": "Terry", "opp": "Mai", "result": "W", "time": "2026-12-01T13:17:22.990Z"}, {"games": ["L", "L"], "id": 1796194345671, "me": "Terry", "opp": "Ingrid", "result": "L", "time": "2026-12-02T06:52:25.671Z"}, {"games": ["L", "W", "L"], "id": 1796200301014, "me": "Terry", "opp": "Dee Jay", "result": "L", "time": "2026-12-02T08:31:41.014Z"}, {"games": ["W", "W"], "id": 1796200589326, "me": "Terry", "opp": "Ryu", "result": "W", "time": "2026-12-02T08:36:29.326Z"}, {"games": ["W", "W"], "id": 1796200924957, "me": "Terry", "opp": "Jamie", "result": "W", "time": "2026-12-02T08:42:04.957Z"}, {"early": true, "games": ["W"], "id": 1796201122190, "me": "Terry", "opp": "Dee Jay", "result": "W", "time": "2026-12-02T08:45:22.190Z"}, {"games": ["W", "W"], "id": 1796207168820, "me": "Terry", "opp": "Terry", "result": "W", "time": "2026-12-02T10:26:08.820Z"}, {"games": ["L", "W", "L"], "id": 1796207593554, "me": "Terry", "opp": "Terry", "result": "L", "time": "2026-12-02T10:33:13.554Z"}, {"games": ["L", "L"], "id": 1796207944073, "me": "Terry", "opp": "Terry", "result": "L", "time": "2026-12-02T10:39:04.073Z"}, {"early": true, "games": ["W"], "id": 1796208182395, "me": "Terry", "opp": "Chun-Li", "result": "W", "time": "2026-12-02T10:43:02.395Z"}, {"games": ["W", "L", "W"], "id": 1796286394717, "me": "Terry", "opp": "Sagat", "result": "W", "time": "2026-12-03T08:26:34.717Z"}, {"games": ["L", "L"], "id": 1796286572310, "me": "Terry", "opp": "Mai", "result": "L", "time": "2026-12-03T08:29:32.310Z"}, {"games": ["L", "W", "L"], "id": 1796287010976, "me": "Terry", "opp": "Mai", "result": "L", "time": "2026-12-03T08:36:50.976Z"}, {"games": ["W", "L", "W"], "id": 1796287439330, "me": "Terry", "opp": "Cammy", "result": "W", "time": "2026-12-03T08:43:59.330Z"}, {"games": ["W", "W"], "id": 1796287696128, "me": "Terry", "opp": "Mai", "result": "W", "time": "2026-12-03T08:48:16.128Z"}, {"games": ["W", "L", "W"], "id": 1796288096581, "me": "Terry", "opp": "JP", "result": "W", "time": "2026-12-03T08:54:56.581Z"}, {"games": ["W", "L", "W"], "id": 1796288491788, "me": "Terry", "opp": "Dhalsim", "result": "W", "time": "2026-12-03T09:01:31.788Z"}, {"games": ["L", "W", "L"], "id": 1796348467809, "me": "Terry", "opp": "Juri", "result": "L", "time": "2026-12-04T01:41:07.809Z"}, {"games": ["W", "L", "W"], "id": 1796349048240, "me": "Terry", "opp": "M. Bison", "result": "W", "time": "2026-12-04T01:50:48.240Z"}, {"games": ["L", "L"], "id": 1796349299277, "me": "Terry", "opp": "Luke", "result": "L", "time": "2026-12-04T01:54:59.277Z"}, {"games": ["L", "L"], "id": 1796369799526, "me": "Terry", "opp": "Ed", "result": "L", "time": "2026-12-04T07:36:39.526Z"}, {"games": ["L", "L"], "id": 1796390966121, "me": "Terry", "opp": "Jamie", "result": "L", "time": "2026-12-04T13:29:26.121Z"}, {"games": ["L", "L"], "id": 1796390966267, "me": "Terry", "opp": "Jamie", "result": "L", "time": "2026-12-04T13:29:26.267Z"}, {"games": ["L", "L"], "id": 1796391169039, "me": "Terry", "opp": "M. Bison", "result": "L", "time": "2026-12-04T13:32:49.039Z"}, {"games": ["L", "L"], "id": 1796391450979, "me": "Terry", "opp": "Ryu", "result": "L", "time": "2026-12-04T13:37:30.979Z"}, {"games": ["W", "W"], "id": 1796391742872, "me": "Terry", "opp": "Akuma", "result": "W", "time": "2026-12-04T13:42:22.872Z"}, {"games": ["L", "L"], "id": 1796392053297, "me": "Terry", "opp": "Zangief", "result": "L", "time": "2026-12-04T13:47:33.297Z"}, {"games": ["W", "W"], "id": 1796392315610, "me": "Terry", "opp": "Zangief", "result": "W", "time": "2026-12-04T13:51:55.610Z"}, {"games": ["W", "W"], "id": 1796392587898, "me": "Terry", "opp": "Dee Jay", "result": "W", "time": "2026-12-04T13:56:27.898Z"}, {"games": ["W", "L", "W"], "id": 1796392884035, "me": "Terry", "opp": "Marisa", "result": "W", "time": "2026-12-04T14:01:24.035Z"}, {"games": ["W", "L", "W"], "id": 1796457850759, "me": "Terry", "opp": "Juri", "result": "W", "time": "2026-12-05T08:04:10.759Z"}, {"games": ["W", "W"], "id": 1796458111792, "me": "Terry", "opp": "Sagat", "result": "W", "time": "2026-12-05T08:08:31.792Z"}, {"games": ["W", "L", "W"], "id": 1796458515506, "me": "Terry", "opp": "Akuma", "result": "W", "time": "2026-12-05T08:15:15.506Z"}, {"games": ["L", "L"], "id": 1796458811047, "me": "Terry", "opp": "M. Bison", "result": "L", "time": "2026-12-05T08:20:11.047Z"}, {"games": ["W", "L", "W"], "id": 1796459210886, "me": "Terry", "opp": "Dee Jay", "result": "W", "time": "2026-12-05T08:26:50.886Z"}, {"games": ["W", "L", "W"], "id": 1796459588936, "me": "Terry", "opp": "JP", "result": "W", "time": "2026-12-05T08:33:08.936Z"}, {"games": ["L", "W", "L"], "id": 1796528371758, "me": "Terry", "opp": "M. Bison", "result": "L", "time": "2026-12-06T03:39:31.758Z"}, {"early": true, "games": ["W"], "id": 1796528577763, "me": "Terry", "opp": "Zangief", "result": "W", "time": "2026-12-06T03:42:57.763Z"}, {"games": ["L", "W", "L"], "id": 1796529112883, "me": "Terry", "opp": "Zangief", "result": "L", "time": "2026-12-06T03:51:52.883Z"}, {"early": true, "games": ["W"], "id": 1796529270347, "me": "Terry", "opp": "Zangief", "result": "W", "time": "2026-12-06T03:54:30.347Z"}, {"games": ["L", "L"], "id": 1796529633984, "me": "Terry", "opp": "Akuma", "result": "L", "time": "2026-12-06T04:00:33.984Z"}, {"early": true, "games": ["L"], "id": 1796529733140, "me": "Terry", "opp": "Arjun", "result": "L", "time": "2026-12-06T04:02:13.140Z"}, {"games": ["W", "L", "W"], "id": 1796530141702, "me": "Terry", "opp": "Rashid", "result": "W", "time": "2026-12-06T04:09:01.702Z"}, {"early": true, "games": ["W"], "id": 1796530322719, "me": "Terry", "opp": "Jamie", "result": "W", "time": "2026-12-06T04:12:02.719Z"}, {"early": true, "games": ["W"], "id": 1796530322876, "me": "Terry", "opp": "Jamie", "result": "W", "time": "2026-12-06T04:12:02.876Z"}, {"games": ["W", "W"], "id": 1796530624236, "me": "Terry", "opp": "Ken", "result": "W", "time": "2026-12-06T04:17:04.236Z"}, {"games": ["W", "L", "W"], "id": 1796647820958, "me": "Terry", "opp": "Marisa", "result": "W", "time": "2026-12-07T12:50:20.958Z"}, {"games": ["W", "W"], "id": 1796648058296, "me": "Terry", "opp": "Juri", "result": "W", "time": "2026-12-07T12:54:18.296Z"}, {"games": ["L", "L"], "id": 1796648375828, "me": "Terry", "opp": "Jamie", "result": "L", "time": "2026-12-07T12:59:35.828Z"}, {"games": ["W", "W"], "id": 1796648614286, "me": "Terry", "opp": "Jamie", "result": "W", "time": "2026-12-07T13:03:34.286Z"}, {"games": ["W", "W"], "id": 1796648854221, "me": "Terry", "opp": "Jamie", "result": "W", "time": "2026-12-07T13:07:34.221Z"}, {"early": true, "games": ["W"], "id": 1796649050522, "me": "Terry", "opp": "Sagat", "result": "W", "time": "2026-12-07T13:10:50.522Z"}, {"games": ["L", "L"], "id": 1796649433234, "me": "Terry", "opp": "Luke", "result": "L", "time": "2026-12-07T13:17:13.234Z"}, {"games": ["L", "W", "L"], "id": 1796649805023, "me": "Terry", "opp": "Ken", "result": "L", "time": "2026-12-07T13:23:25.023Z"}, {"games": ["L", "L"], "id": 1796737132170, "me": "Terry", "opp": "Ed", "result": "L", "time": "2026-12-08T13:38:52.170Z"}, {"games": ["L", "L"], "id": 1796737354699, "me": "Terry", "opp": "Luke", "result": "L", "time": "2026-12-08T13:42:34.699Z"}, {"early": true, "games": ["W"], "id": 1796737694429, "me": "Terry", "opp": "Ken", "result": "W", "time": "2026-12-08T13:48:14.429Z"}, {"games": ["L", "L"], "id": 1796738041415, "me": "Terry", "opp": "Akuma", "result": "L", "time": "2026-12-08T13:54:01.415Z"}, {"games": ["L", "L"], "id": 1796738041594, "me": "Terry", "opp": "Akuma", "result": "L", "time": "2026-12-08T13:54:01.594Z"}, {"games": ["W", "W"], "id": 1796738324917, "me": "Terry", "opp": "Ed", "result": "W", "time": "2026-12-08T13:58:44.917Z"}, {"games": ["W", "W"], "id": 1796738594600, "me": "Terry", "opp": "Terry", "result": "W", "time": "2026-12-08T14:03:14.600Z"}, {"early": true, "games": ["L"], "id": 1796738836708, "me": "Terry", "opp": "Zangief", "result": "L", "time": "2026-12-08T14:07:16.708Z"}, {"games": ["W", "L", "W"], "id": 1796739145425, "me": "Terry", "opp": "Manon", "result": "W", "time": "2026-12-08T14:12:25.425Z"}, {"games": ["L", "L"], "id": 1796739421184, "me": "Terry", "opp": "Cammy", "result": "L", "time": "2026-12-08T14:17:01.184Z"}, {"games": ["L", "L"], "id": 1796739421371, "me": "Terry", "opp": "Cammy", "result": "L", "time": "2026-12-08T14:17:01.371Z"}, {"games": ["W", "L", "W"], "id": 1796739828505, "me": "Terry", "opp": "Sagat", "result": "W", "time": "2026-12-08T14:23:48.505Z"}, {"games": ["W", "W"], "id": 1796740122975, "me": "Terry", "opp": "Akuma", "result": "W", "time": "2026-12-08T14:28:42.975Z"}, {"games": ["W", "L", "W"], "id": 1796798255287, "me": "Terry", "opp": "Ed", "result": "W", "time": "2026-12-09T06:37:35.287Z"}, {"games": ["W", "L", "W"], "id": 1796798682969, "me": "Terry", "opp": "M. Bison", "result": "W", "time": "2026-12-09T06:44:42.969Z"}, {"early": true, "games": ["W", "L"], "id": 1796815745967, "me": "Terry", "opp": "Yasmine", "result": "D", "time": "2026-12-09T11:29:05.967Z"}, {"games": ["W", "W"], "id": 1796816187902, "me": "Terry", "opp": "Zangief", "result": "W", "time": "2026-12-09T11:36:27.902Z"}, {"games": ["W", "W"], "id": 1796816188118, "me": "Terry", "opp": "Zangief", "result": "W", "time": "2026-12-09T11:36:28.118Z"}, {"games": ["W", "W"], "id": 1796816435237, "me": "Terry", "opp": "Ryu", "result": "W", "time": "2026-12-09T11:40:35.237Z"}, {"games": ["L", "W", "L"], "id": 1796818063688, "me": "Ryu", "opp": "Kimberly", "result": "L", "time": "2026-12-09T12:07:43.688Z"}, {"games": ["W", "L", "W"], "id": 1796818070385, "me": "Ryu", "opp": "Jamie", "result": "W", "time": "2026-12-09T12:07:50.385Z"}, {"games": ["L", "W", "L"], "id": 1796818342944, "me": "Ryu", "opp": "Zangief", "result": "L", "time": "2026-12-09T12:12:22.944Z"}, {"early": true, "games": ["W"], "id": 1796891574760, "me": "Terry", "opp": "Rashid", "result": "W", "time": "2026-12-10T08:32:54.760Z"}, {"games": ["L", "W", "L"], "id": 1796892020038, "me": "Terry", "opp": "Mai", "result": "L", "time": "2026-12-10T08:40:20.038Z"}, {"games": ["L", "L"], "id": 1796892303820, "me": "Terry", "opp": "M. Bison", "result": "L", "time": "2026-12-10T08:45:03.820Z"}, {"games": ["W", "L", "W"], "id": 1796892690049, "me": "Terry", "opp": "Ed", "result": "W", "time": "2026-12-10T08:51:30.049Z"}, {"games": ["W", "L", "W"], "id": 1796892690159, "me": "Terry", "opp": "Ed", "result": "W", "time": "2026-12-10T08:51:30.159Z"}, {"games": ["L", "L"], "id": 1796893111793, "me": "Terry", "opp": "M. Bison", "result": "L", "time": "2026-12-10T08:58:31.793Z"}, {"games": ["L", "L"], "id": 1796893318926, "me": "Terry", "opp": "Akuma", "result": "L", "time": "2026-12-10T09:01:58.926Z"}, {"early": true, "games": ["W"], "id": 1796893479399, "me": "Terry", "opp": "Akuma", "result": "W", "time": "2026-12-10T09:04:39.399Z"}, {"early": true, "games": ["W"], "id": 1796893601019, "me": "Terry", "opp": "Terry", "result": "W", "time": "2026-12-10T09:06:41.019Z"}, {"games": ["L", "W", "L"], "id": 1796894023162, "me": "Terry", "opp": "Zangief", "result": "L", "time": "2026-12-10T09:13:43.162Z"}, {"games": ["L", "W", "L"], "id": 1796894423930, "me": "Terry", "opp": "Zangief", "result": "L", "time": "2026-12-10T09:20:23.930Z"}, {"games": ["W", "W"], "id": 1796979904657, "me": "Terry", "opp": "Marisa", "result": "W", "time": "2026-12-11T09:05:04.657Z"}, {"games": ["W", "W"], "id": 1796980182279, "me": "Terry", "opp": "Akuma", "result": "W", "time": "2026-12-11T09:09:42.279Z"}, {"games": ["L", "L"], "id": 1796980402857, "me": "Terry", "opp": "Ingrid", "result": "L", "time": "2026-12-11T09:13:22.857Z"}, {"early": true, "games": ["W"], "id": 1796980658096, "me": "Terry", "opp": "Ryu", "result": "W", "time": "2026-12-11T09:17:38.096Z"}, {"games": ["L", "L"], "id": 1796980957627, "me": "Terry", "opp": "Luke", "result": "L", "time": "2026-12-11T09:22:37.627Z"}, {"games": ["W", "W"], "id": 1796981275025, "me": "Terry", "opp": "Luke", "result": "W", "time": "2026-12-11T09:27:55.025Z"}, {"games": ["W", "L", "W"], "id": 1796982386757, "me": "Terry", "opp": "Terry", "result": "W", "time": "2026-12-11T09:46:26.757Z"}, {"games": ["L", "L"], "id": 1796982623076, "me": "Terry", "opp": "Juri", "result": "L", "time": "2026-12-11T09:50:23.076Z"}, {"early": true, "games": ["W"], "id": 1796982824883, "me": "Terry", "opp": "A.K.I.", "result": "W", "time": "2026-12-11T09:53:44.883Z"}, {"games": ["W", "L", "W"], "id": 1797076532614, "me": "Terry", "opp": "Alex", "result": "W", "time": "2026-12-12T11:55:32.614Z"}, {"games": ["L", "L"], "id": 1797076885826, "me": "Terry", "opp": "Marisa", "result": "L", "time": "2026-12-12T12:01:25.826Z"}, {"games": ["W", "L", "W"], "id": 1797077350791, "me": "Terry", "opp": "Juri", "result": "W", "time": "2026-12-12T12:09:10.791Z"}, {"games": ["W", "W"], "id": 1797077650260, "me": "Terry", "opp": "Ryu", "result": "W", "time": "2026-12-12T12:14:10.260Z"}, {"games": ["L", "L"], "id": 1797077944235, "me": "Terry", "opp": "Alex", "result": "L", "time": "2026-12-12T12:19:04.235Z"}, {"early": true, "games": ["L"], "id": 1797078145736, "me": "Terry", "opp": "Dee Jay", "result": "L", "time": "2026-12-12T12:22:25.736Z"}, {"games": ["W", "W"], "id": 1797078490353, "me": "Terry", "opp": "Ingrid", "result": "W", "time": "2026-12-12T12:28:10.353Z"}, {"games": ["W", "W"], "id": 1797078490473, "me": "Terry", "opp": "Ingrid", "result": "W", "time": "2026-12-12T12:28:10.473Z"}, {"games": ["L", "L"], "id": 1797123255231, "me": "Terry", "opp": "Ed", "result": "L", "time": "2026-12-13T00:54:15.231Z"}, {"early": true, "games": ["W", "L"], "id": 1797123620057, "me": "Terry", "opp": "Dhalsim", "result": "D", "time": "2026-12-13T01:00:20.057Z"}, {"games": ["L", "W", "L"], "id": 1797124096880, "me": "Terry", "opp": "Luke", "result": "L", "time": "2026-12-13T01:08:16.880Z"}, {"games": ["L", "L"], "id": 1797124546504, "me": "Terry", "opp": "Manon", "result": "L", "time": "2026-12-13T01:15:46.504Z"}, {"early": true, "games": ["L"], "id": 1797124736739, "me": "Terry", "opp": "Sagat", "result": "L", "time": "2026-12-13T01:18:56.739Z"}, {"games": ["L", "W", "L"], "id": 1797125153376, "me": "Terry", "opp": "Sagat", "result": "L", "time": "2026-12-13T01:25:53.376Z"}, {"games": ["W", "W"], "id": 1797125421952, "me": "Terry", "opp": "Marisa", "result": "W", "time": "2026-12-13T01:30:21.952Z"}, {"games": ["L", "L"], "id": 1797125755581, "me": "Terry", "opp": "Ryu", "result": "L", "time": "2026-12-13T01:35:55.581Z"}, {"games": ["L", "L"], "id": 1797125755704, "me": "Terry", "opp": "Ryu", "result": "L", "time": "2026-12-13T01:35:55.704Z"}, {"early": true, "games": ["L"], "id": 1797125999154, "me": "Terry", "opp": "E. Honda", "result": "L", "time": "2026-12-13T01:39:59.154Z"}, {"games": ["W", "W"], "id": 1797126191972, "me": "Terry", "opp": "Luke", "result": "W", "time": "2026-12-13T01:43:11.972Z"}, {"id": 1797132560915, "time": "2026-12-13T03:29:20.915Z", "me": "Terry", "opp": "Zangief", "result": "L", "games": ["L", "W", "L"]}, {"id": 1797132987596, "time": "2026-12-13T03:36:27.596Z", "me": "Terry", "opp": "Alex", "result": "W", "games": ["W", "L", "W"]}, {"id": 1797214979556, "time": "2026-12-14T02:23:00.267Z", "me": "Terry", "opp": "JP", "result": "W", "games": ["W", "W"]}, {"id": 1797215446787, "time": "2026-12-14T02:30:47.502Z", "me": "Terry", "opp": "Jamie", "result": "W", "games": ["W", "L", "W"]}, {"id": 1797215893714, "time": "2026-12-14T02:38:14.432Z", "me": "Terry", "opp": "Terry", "result": "L", "games": ["L", "W", "L"]}, {"id": 1797216422755, "time": "2026-12-14T02:47:03.453Z", "me": "Terry", "opp": "Jamie", "result": "L", "games": ["L", "W", "L"]}, {"id": 1797216757862, "time": "2026-12-14T02:52:38.600Z", "me": "Terry", "opp": "E. Honda", "result": "W", "games": ["W", "L", "W"]}, {"id": 1797254721685, "time": "2026-12-14T13:25:22.615Z", "me": "Terry", "opp": "Akuma", "result": "L", "games": ["L", "W", "L"]}, {"id": 1797254728172, "time": "2026-12-14T13:25:29.106Z", "me": "Terry", "opp": "Akuma", "result": "L", "games": ["L", "L"]}, {"id": 1797254733268, "time": "2026-12-14T13:25:34.187Z", "me": "Terry", "opp": "Akuma", "result": "W", "games": ["W", "L", "W"]}, {"id": 1797327591588, "time": "2026-12-15T09:39:52.259Z", "me": "Terry", "opp": "Akuma", "result": "L", "games": ["L", "W", "L"]}, {"id": 1797327936838, "time": "2026-12-15T09:45:37.554Z", "me": "Terry", "opp": "Terry", "result": "W", "games": ["W", "W"]}, {"id": 1797328159224, "time": "2026-12-15T09:49:19.943Z", "me": "Terry", "opp": "Zangief", "result": "L", "games": ["L", "L"]}, {"id": 1797328587288, "time": "2026-12-15T09:56:28.005Z", "me": "Terry", "opp": "Alex", "result": "L", "games": ["L", "W", "L"]}, {"id": 1797332704174, "time": "2026-12-15T11:05:04.889Z", "me": "Terry", "opp": "Zangief", "result": "W", "games": ["W", "L", "W"]}, {"id": 1797339797750, "time": "2026-12-15T13:03:18.489Z", "me": "Terry", "opp": "Jamie", "result": "L", "games": ["L", "L"]}, {"id": 1797340140122, "time": "2026-12-15T13:09:00.884Z", "me": "Terry", "opp": "Dee Jay", "result": "W", "games": ["W", "L", "W"]}, {"id": 1797340316230, "time": "2026-12-15T13:11:56.990Z", "me": "Terry", "opp": "Guile", "result": "L", "games": ["L"], "early": true}, {"id": 1797340856104, "time": "2026-12-15T13:20:56.862Z", "me": "Terry", "opp": "Ed", "result": "W", "games": ["W", "L", "W"]}, {"id": 1797341551669, "time": "2026-12-15T13:32:32.434Z", "me": "E. Honda", "opp": "Ryu", "result": "W", "games": ["W", "W"]}, {"id": 1797341818467, "time": "2026-12-15T13:36:59.241Z", "me": "E. Honda", "opp": "Ryu", "result": "W", "games": ["W", "W"]}, {"id": 1797342084243, "time": "2026-12-15T13:41:25.029Z", "me": "E. Honda", "opp": "Dee Jay", "result": "W", "games": ["W", "W"]}, {"id": 1797342314084, "time": "2026-12-15T13:45:14.864Z", "me": "E. Honda", "opp": "Ryu", "result": "L", "games": ["L", "L"]}, {"id": 1797342870933, "time": "2026-12-15T13:54:31.719Z", "me": "E. Honda", "opp": "Manon", "result": "W", "games": ["W", "W"]}, {"id": 1797343328061, "time": "2026-12-15T14:02:08.847Z", "me": "E. Honda", "opp": "Dee Jay", "result": "W", "games": ["W", "L", "W"]}, {"id": 1797417483197, "time": "2026-12-16T10:38:03.925Z", "me": "Terry", "opp": "Terry", "result": "L", "games": ["L", "L"]}, {"id": 1797417498481, "time": "2026-12-16T10:38:19.208Z", "me": "Terry", "opp": "M. Bison", "result": "W", "games": ["W"], "early": true}, {"id": 1797417505934, "time": "2026-12-16T10:38:26.663Z", "me": "Terry", "opp": "Ingrid", "result": "L", "games": ["L", "L"]}, {"id": 1797417515202, "time": "2026-12-16T10:38:35.931Z", "me": "Terry", "opp": "Jamie", "result": "D", "games": ["W", "L"], "early": true}, {"id": 1797417519595, "time": "2026-12-16T10:38:40.325Z", "me": "Terry", "opp": "Ryu", "result": "W", "games": ["W", "L", "W"]}, {"id": 1797418756156, "time": "2026-12-16T10:59:16.887Z", "me": "Terry", "opp": "Ryu", "result": "L", "games": ["L", "W", "L"]}, {"id": 1797419092789, "time": "2026-12-16T11:04:53.517Z", "me": "Terry", "opp": "Cammy", "result": "L", "games": ["L", "L"]}, {"id": 1797419458057, "time": "2026-12-16T11:10:58.797Z", "me": "Terry", "opp": "Ryu", "result": "W", "games": ["W", "W"]}, {"id": 1797419669240, "time": "2026-12-16T11:14:29.979Z", "me": "Terry", "opp": "Juri", "result": "W", "games": ["W", "W"]}, {"id": 1797419958621, "time": "2026-12-16T11:19:19.344Z", "me": "Terry", "opp": "Ryu", "result": "L", "games": ["L", "L"]}, {"id": 1797420185462, "time": "2026-12-16T11:23:06.180Z", "me": "Terry", "opp": "Sagat", "result": "W", "games": ["W", "W"]}, {"id": 1797497678626, "time": "2026-12-17T08:54:39.530Z", "me": "Terry", "opp": "Zangief", "result": "L", "games": ["L"], "early": true}, {"id": 1797497997777, "time": "2026-12-17T08:59:58.705Z", "me": "Terry", "opp": "M. Bison", "result": "W", "games": ["W", "W"]}, {"id": 1797498484365, "time": "2026-12-17T09:08:05.316Z", "me": "Terry", "opp": "Rashid", "result": "L", "games": ["L", "W", "L"]}, {"id": 1797498678345, "time": "2026-12-17T09:11:19.299Z", "me": "Terry", "opp": "C. Viper", "result": "W", "games": ["W"], "early": true}, {"id": 1797498885709, "time": "2026-12-17T09:14:46.639Z", "me": "Terry", "opp": "Akuma", "result": "W", "games": ["W", "W"]}, {"id": 1797499194380, "time": "2026-12-17T09:19:55.154Z", "me": "Terry", "opp": "Zangief", "result": "W", "games": ["W", "W"]}, {"id": 1797499479554, "time": "2026-12-17T09:24:40.336Z", "me": "Terry", "opp": "Yasmine", "result": "L", "games": ["L", "L"]}, {"id": 1797499625388, "time": "2026-12-17T09:27:06.105Z", "me": "Terry", "opp": "Mai", "result": "W", "games": ["W"], "early": true}, {"id": 1797499797400, "time": "2026-12-17T09:29:58.121Z", "me": "Terry", "opp": "M. Bison", "result": "L", "games": ["L"], "early": true}, {"id": 1797500217550, "time": "2026-12-17T09:36:58.293Z", "me": "Terry", "opp": "Dee Jay", "result": "L", "games": ["L", "W", "L"]}, {"id": 1797604577940, "time": "2026-12-18T14:36:18.658Z", "me": "Terry", "opp": "Cammy", "result": "W", "games": ["W", "L", "W"]}, {"id": 1797604888499, "time": "2026-12-18T14:41:29.232Z", "me": "Terry", "opp": "Ken", "result": "W", "games": ["W", "W"]}, {"id": 1797605029634, "time": "2026-12-18T14:43:50.368Z", "me": "Terry", "opp": "Mai", "result": "W", "games": ["W"], "early": true}, {"id": 1797605330859, "time": "2026-12-18T14:48:51.467Z", "me": "Terry", "opp": "Akuma", "result": "W", "games": ["W", "W"]}, {"id": 1797605507513, "time": "2026-12-18T14:51:48.123Z", "me": "Terry", "opp": "Akuma", "result": "L", "games": ["L"], "early": true}, {"id": 1797605739429, "time": "2026-12-18T14:55:40.049Z", "me": "Terry", "opp": "Jamie", "result": "W", "games": ["W", "W"]}, {"id": 1797606455959, "time": "2026-12-18T15:07:36.885Z", "me": "Terry", "opp": "Zangief", "result": "L", "games": ["L", "L"]}, {"id": 1797606458687, "time": "2026-12-18T15:07:39.624Z", "me": "Terry", "opp": "Zangief", "result": "L", "games": ["L", "L"]}, {"id": 1797606781033, "time": "2026-12-18T15:13:01.970Z", "me": "Terry", "opp": "Cammy", "result": "W", "games": ["W", "W"]}, {"id": 1797653910829, "time": "2026-12-19T04:18:31.488Z", "me": "Terry", "opp": "Ken", "result": "L", "games": ["L", "L"]}, {"id": 1797654039769, "time": "2026-12-19T04:20:40.424Z", "me": "Terry", "opp": "Yasmine", "result": "W", "games": ["W"], "early": true}, {"id": 1797654922874, "time": "2026-12-19T04:35:23.614Z", "me": "Terry", "opp": "Ken", "result": "L", "games": ["L", "W", "L"]}, {"id": 1797655015052, "time": "2026-12-19T04:36:55.805Z", "me": "Terry", "opp": "Zangief", "result": "W", "games": ["W"], "early": true}, {"id": 1797655401354, "time": "2026-12-19T04:43:22.106Z", "me": "Terry", "opp": "Luke", "result": "W", "games": ["W", "L", "W"]}, {"id": 1797671799717, "time": "2026-12-19T09:16:40.420Z", "me": "Terry", "opp": "Ingrid", "result": "L", "games": ["L", "W", "L"]}, {"id": 1797671991627, "time": "2026-12-19T09:19:52.352Z", "me": "Terry", "opp": "Chun-Li", "result": "W", "games": ["W", "W"]}, {"id": 1797672185022, "time": "2026-12-19T09:23:05.737Z", "me": "Terry", "opp": "Akuma", "result": "L", "games": ["L"], "early": true}, {"id": 1797672476444, "time": "2026-12-19T09:27:57.174Z", "me": "Terry", "opp": "Guile", "result": "W", "games": ["W", "W"]}], "settings": {"myChar": "Terry", "goalChar": "Terry", "goalWins": 10}, "timer": {"days": {"2026-12-14": {"doneMs": 2124173, "ms": 2124173}, "2026-12-15": {"doneMs": 8765592, "ms": 8765592}, "2026-12-17": {"doneMs": 2544205, "ms": 25525543}, "2026-12-18": {"doneMs": 83573687, "ms": 80855912}, "2026-12-19": {"doneMs": 62877547, "ms": 0}}, "runningSince": null}, "deletedIds": []};
+const KEY="sf6-match-record-v1",SKEY="sf6-match-sync-v1";
+const $=s=>document.querySelector(s);
+let state=load();
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.matches))return s;}catch(e){}return JSON.parse(JSON.stringify(SEED));}
+function save(){state.updatedAt=new Date().toISOString();localStorage.setItem(KEY,JSON.stringify(state));render();queueSync();}
+let selOpp=null,filterChar="";
+const RESULTS=[["2W",["W","W"],0],["2W1L",["W","L","W"],0],["1W2L",["L","W","L"],0],["2L",["L","L"],0],["對手提前離開 1W",["W"],1],["1W1L（對手離開）",["W","L"],1],["1L（對手離開）",["L"],1]];
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function dkey(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function todayKey(){return dkey(new Date());}
+function pct(w,n){return n?(w/n*100).toFixed(1)+"%":"—";}
+function fmtMs(ms){ms=Math.max(0,Math.round(ms/1000));const h=Math.floor(ms/3600),m=Math.floor(ms%3600/60),s=ms%60;return h+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");}
+function gamesWL(ms){let w=0,l=0;ms.forEach(m=>m.games.forEach(g=>g==="W"?w++:l++));return[w,l];}
+function dayMatches(k,char){return state.matches.filter(m=>dkey(new Date(m.time))===k&&(!char||m.me===char));}
+function goalW(k){return dayMatches(k,state.settings.goalChar).reduce((a,m)=>a+m.games.filter(g=>g==="W").length,0);}
+function timerTodayMs(){const k=todayKey();let ms=(state.timer.days[k]||{}).ms||0;
+ if(state.timer.runningSince){const start=new Date(state.timer.runningSince),mid=new Date();mid.setHours(0,0,0,0);
+  ms+=Date.now()-Math.max(start.getTime(),mid.getTime());}return ms;}
+function splitPause(){if(!state.timer.runningSince)return;let t=new Date(state.timer.runningSince).getTime();const now=Date.now();
+ while(t<now){const d=new Date(t),next=new Date(d);next.setHours(24,0,0,0);const end=Math.min(now,next.getTime());
+  const k=dkey(d);state.timer.days[k]=state.timer.days[k]||{ms:0};state.timer.days[k].ms+=end-t;t=end;}
+ state.timer.runningSince=null;}
+function achievedDays(){const days=new Set(state.matches.filter(m=>m.me===state.settings.goalChar).map(m=>dkey(new Date(m.time))));
+ return[...days].filter(k=>goalW(k)>=state.settings.goalWins).sort();}
+function streaks(){const done=new Set(achievedDays());let cur=0;const d=new Date();
+ if(!done.has(dkey(d)))d.setDate(d.getDate()-1);
+ while(done.has(dkey(d))){cur++;d.setDate(d.getDate()-1);}
+ let best=0,run=0,prev=null;[...done].sort().forEach(k=>{const t=new Date(k+"T12:00:00");
+  run=(prev&&(t-prev)===86400000)?run+1:1;best=Math.max(best,run);prev=t;});
+ return[cur,best,done.size];}
+function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";setTimeout(()=>e.style.display="none",4000);}
+let modalCb=null;
+function confirmBox(text,cb){$("#modalText").textContent=text;$("#modal").style.display="flex";modalCb=cb;}
+$("#modalCancel").onclick=()=>$("#modal").style.display="none";
+$("#modalOk").onclick=()=>{$("#modal").style.display="none";if(modalCb)modalCb();};
+
+function fillSelect(el,extra){el.innerHTML=(extra?'<option value="">全部</option>':"")+CHARS.map(c=>`<option>${esc(c)}</option>`).join("");}
+fillSelect($("#myChar"));fillSelect($("#goalChar"));fillSelect($("#filterChar"),true);
+$("#oppGrid").innerHTML=CHARS.map(c=>`<button data-opp="${esc(c)}">${esc(c)}</button>`).join("");
+document.querySelectorAll("[data-opp]").forEach(b=>b.onclick=()=>{selOpp=b.dataset.opp;render();});
+$("#resultBtns").innerHTML=RESULTS.map((r,i)=>`<button data-r="${i}">${r[0]}</button>`).join("");
+document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>addMatch(+b.dataset.r));
+$("#dateInput").value=todayKey();$("#dateInput").max=todayKey();
+$("#dateInput").onchange=render;
+$("#todayBtn").onclick=()=>{$("#dateInput").value=todayKey();render();};
+$("#myChar").onchange=e=>{state.settings.myChar=e.target.value;save();};
+$("#goalChar").onchange=e=>{state.settings.goalChar=e.target.value;save();};
+$("#goalWins").onchange=e=>{state.settings.goalWins=Math.max(1,+e.target.value||10);save();};
+$("#filterChar").onchange=e=>{filterChar=e.target.value;render();};
+$("#timerBtn").onclick=()=>{if(state.timer.runningSince)splitPause();else state.timer.runningSince=new Date().toISOString();save();};
+setInterval(()=>{$("#timerText").textContent=fmtMs(timerTodayMs());},1000);
+
+function addMatch(i){if(!selOpp){toast("先選對手");return;}
+ const[ label,games,early]=RESULTS[i];
+ const dk=$("#dateInput").value||todayKey();
+ const before=goalW(todayKey());
+ let time;if(dk===todayKey())time=new Date().toISOString();
+ else{const now=new Date();time=new Date(dk+"T"+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0")+":"+String(now.getSeconds()).padStart(2,"0")).toISOString();}
+ const w=games.filter(g=>g==="W").length,l=games.length-w;
+ const m={id:Math.max(Date.now(),...state.matches.map(x=>x.id+1),0),time,me:state.settings.myChar,opp:selOpp,
+  result:w>l?"W":l>w?"L":"D",games:[...games]};if(early)m.early=true;
+ state.matches.push(m);state.matches.sort((a,b)=>a.time.localeCompare(b.time));
+ $("#saveMsg").textContent=`已儲存${dk!==todayKey()?"（補登 "+dk+"）":""}：vs ${selOpp} ${w}W ${l}L${early?"（對手離開）":""}`;
+ const after=goalW(todayKey());
+ if(dk===todayKey()&&m.me===state.settings.goalChar&&before<state.settings.goalWins&&after>=state.settings.goalWins){
+  const k=todayKey(),elapsed=timerTodayMs();
+  state.timer.days[k]=state.timer.days[k]||{ms:0};
+  if(elapsed>0&&!state.timer.days[k].doneMs)state.timer.days[k].doneMs=elapsed;
+  toast(`🎯 今日目標達成！${state.settings.goalChar} ${state.settings.goalWins}W，連續 ${streaks()[0]} 天${elapsed>0?"，用時 "+fmtMs(elapsed):""}`);}
+ save();}
+$("#delLast").onclick=()=>{if(!state.matches.length)return;const last=state.matches[state.matches.length-1];
+ confirmBox(`刪除上一筆：vs ${last.opp} ${last.games.join("")}？`,()=>{
+  state.deletedIds=[...new Set([...(state.deletedIds||[]),last.id])];
+  state.matches=state.matches.filter(m=>m.id!==last.id);save();});};
+function delMatch(id){const m=state.matches.find(x=>x.id===id);if(!m)return;
+ confirmBox(`刪除這筆：${m.me} vs ${m.opp} ${m.games.join("")}？`,()=>{
+  state.deletedIds=[...new Set([...(state.deletedIds||[]),id])];
+  state.matches=state.matches.filter(x=>x.id!==id);save();});}
+window.delMatch=delMatch;
+
+function download(name,content,type){const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
+$("#jsonBtn").onclick=()=>download("sf6-backup.json",JSON.stringify(state.matches,null,2),"application/json");
+$("#csvBtn").onclick=()=>{const rows=[["時間","我的角色","對手","結果","比分","各局","對手離開"]];
+ state.matches.forEach(m=>{const w=m.games.filter(g=>g==="W").length;
+  rows.push([m.time,m.me,m.opp,m.result,w+"-"+(m.games.length-w),m.games.join(""),m.early?"是":""]);});
+ download("sf6-records.csv","﻿"+rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(",")).join("\n"),"text/csv");};
+$("#importFile").onchange=async e=>{try{const arr=JSON.parse(await e.target.files[0].text());
+ const ok=Array.isArray(arr)?arr.filter(m=>m&&m.id&&m.time&&m.me&&m.opp&&["W","L","D"].includes(m.result)&&Array.isArray(m.games)):[];
+ if(!ok.length)throw 0;
+ confirmBox(`匯入 ${ok.length} 筆並取代全部紀錄？`,()=>{state.matches=ok.sort((a,b)=>a.time.localeCompare(b.time));state.deletedIds=[];save();toast("匯入完成");});
+ }catch(_){toast("匯入失敗，檔案格式不正確");}e.target.value="";};
+
+function render(){
+ $("#myChar").value=state.settings.myChar;$("#goalChar").value=state.settings.goalChar;
+ $("#goalWins").value=state.settings.goalWins;$("#filterChar").value=filterChar;
+ document.querySelectorAll("[data-opp]").forEach(b=>b.classList.toggle("sel",b.dataset.opp===selOpp));
+ $("#vsLine").textContent=selOpp?`${state.settings.myChar} vs ${selOpp}`:"先選對手";
+ const dk=$("#dateInput").value,back=dk&&dk!==todayKey();
+ $("#backTag").hidden=!back;$("#todayBtn").hidden=!back;
+ if(back)$("#backTag").textContent="補登 "+dk.replaceAll("-","/")+" 的紀錄";
+ // goal
+ const k=todayKey(),tm=dayMatches(k,state.settings.goalChar),tw=goalW(k),[gw,gl]=gamesWL(tm);
+ const oppWin=tm.filter(m=>m.result==="W").length;
+ $("#todayW").textContent=tw;
+ $("#todayLine").textContent=`/ ${state.settings.goalWins}W（${state.settings.goalChar}）・今日 ${gw}W ${gl}L・單場勝率 ${pct(gw,gw+gl)}・遇到 ${tm.length} 個對手贏下 ${oppWin} 個（${pct(oppWin,tm.length)}）`;
+ $("#goalBar").style.width=Math.min(100,tw/state.settings.goalWins*100)+"%";
+ const done=tw>=state.settings.goalWins;
+ $("#goalCard").classList.toggle("done",done);
+ $("#goalMsg").textContent=done?"✔ 今日目標達成！":`還差 ${state.settings.goalWins-tw} W`;
+ const[cur,best,total]=streaks();
+ $("#streakLine").textContent=`目前連續 ${cur} 天・最長連續 ${best} 天・累計達成 ${total} 天`;
+ $("#doneList").innerHTML=achievedDays().reverse().slice(0,30).map(d=>{
+  const ms=dayMatches(d,state.settings.goalChar),[w,l]=gamesWL(ms),dm=(state.timer.days[d]||{}).doneMs;
+  return `<div>${d.replaceAll("-","/")}（${w}W ${l}L・${pct(w,w+l)}${dm?"・"+fmtMs(dm):""}）</div>`;}).join("");
+ $("#timerText").textContent=fmtMs(timerTodayMs());
+ $("#timerBtn").textContent=state.timer.runningSince?"暫停":((state.timer.days[k]||{}).ms?"繼續":"開始");
+ // stats
+ const ms=state.matches.filter(m=>!filterChar||m.me===filterChar);
+ const[w,l]=gamesWL(ms),win=ms.filter(m=>m.result==="W").length,los=ms.filter(m=>m.result==="L").length,dr=ms.length-win-los;
+ const timerDays=Object.entries(state.timer.days).filter(([,v])=>v.ms>0);
+ const totalMs=timerDays.reduce((a,[,v])=>a+v.ms,0)+(state.timer.runningSince?timerTodayMs()-((state.timer.days[k]||{}).ms||0):0);
+ const playDays=new Set([...ms.map(m=>dkey(new Date(m.time))),...timerDays.map(([d])=>d)]).size;
+ $("#totals").innerHTML=[
+  ["總遊玩時間",fmtMs(totalMs)],["遊玩天數",playDays+" 天"],
+  ["平均每天（有計時）",timerDays.length?fmtMs(totalMs/timerDays.length):"—"],
+  ["遇到對手",ms.length+" 個"],["贏下對手",win+` 個 <small>輸 ${los} 平 ${dr}</small>`],
+  ["對手勝率",pct(win,ms.length)],["單場數",(w+l)+" 場"],["單場 W-L",w+"-"+l],["單場勝率",pct(w,w+l)]
+ ].map(([a,b])=>`<div class="stat"><small>${a}</small><b>${b}</b></div>`).join("");
+ $("#perChar").innerHTML="<tr><th>對手</th><th>遇到</th><th>贏-輸</th><th>對手勝率</th><th>單場 W-L</th><th>單場勝率</th></tr>"+
+  CHARS.map(c=>{const a=ms.filter(m=>m.opp===c);if(!a.length)return"";
+   const[aw,al]=gamesWL(a),win=a.filter(m=>m.result==="W").length,los=a.filter(m=>m.result==="L").length;
+   return `<tr><td>${esc(c)}</td><td>${a.length}</td><td>${win}-${los}</td><td>${pct(win,a.length)}</td><td>${aw}-${al}</td><td>${pct(aw,aw+al)}</td></tr>`;}).join("");
+ const days=[...new Set([...ms.map(m=>dkey(new Date(m.time))),...Object.keys(state.timer.days)])].sort().reverse();
+ $("#perDay").innerHTML="<tr><th>日期</th><th>遊玩時間</th><th>達成用時</th><th>遇到</th><th>贏了幾位</th><th>對手勝率</th><th>單場 W-L</th><th>單場勝率</th></tr>"+
+  days.map(d=>{const a=ms.filter(m=>dkey(new Date(m.time))===d),[aw,al]=gamesWL(a);
+   const win=a.filter(m=>m.result==="W").length,t=state.timer.days[d]||{};
+   const play=d===k?timerTodayMs():(t.ms||0);
+   const goalDone=goalW(d)>=state.settings.goalWins;
+   return `<tr><td>${d}</td><td>${play?fmtMs(play):"—"}</td><td>${t.doneMs?"🎯"+fmtMs(t.doneMs):goalDone?"達成（未計時）":"—"}</td><td>${a.length}</td><td>${win}</td><td>${pct(win,a.length)}</td><td>${aw}-${al}</td><td>${pct(aw,aw+al)}</td></tr>`;}).join("");
+ // history, mark goal-reaching match per day
+ const goalIds=new Set();
+ [...new Set(state.matches.map(m=>dkey(new Date(m.time))))].forEach(d=>{
+  let acc=0;dayMatches(d,state.settings.goalChar).forEach(m=>{const b=acc;acc+=m.games.filter(g=>g==="W").length;
+   if(b<state.settings.goalWins&&acc>=state.settings.goalWins)goalIds.add(m.id);});});
+ $("#history").innerHTML="<tr><th>時間</th><th>我的角色</th><th>對手</th><th>結果</th><th>比分</th><th></th></tr>"+
+  [...ms].reverse().map(m=>{const d=new Date(m.time),w=m.games.filter(g=>g==="W").length;
+   const cls=m.result==="W"?"win":m.result==="L"?"lose":"";
+   return `<tr><td>${goalIds.has(m.id)?"🎯":""}${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}</td><td>${esc(m.me)}</td><td>${esc(m.opp)}</td><td class="${cls}"><b>${m.result}</b></td><td>${w}-${m.games.length-w}${m.early?"（對手離開）":""}</td><td><button onclick="delMatch(${m.id})">刪除</button></td></tr>`;}).join("");
+ const s=syncSettings();
+ $("#syncTag").textContent=s.token&&s.gistId?"Gist 同步已設定":"本地紀錄（未同步）";
+}
+/* Gist sync */
+function syncSettings(){try{return JSON.parse(localStorage.getItem(SKEY))||{};}catch(e){return{};}}
+function payload(){return{matches:state.matches,settings:state.settings,timer:state.timer,deletedIds:state.deletedIds||[],updatedAt:state.updatedAt||null};}
+function mergePayload(p){if(!p||!Array.isArray(p.matches))return;
+ const deleted=new Set([...(state.deletedIds||[]),...(p.deletedIds||[])]);
+ const map=new Map();[...p.matches,...state.matches].forEach(m=>{if(!deleted.has(m.id))map.set(m.id,m);});
+ state.matches=[...map.values()].sort((a,b)=>a.time.localeCompare(b.time));
+ state.deletedIds=[...deleted];
+ if(p.settings&&(!state.updatedAt||(p.updatedAt&&p.updatedAt>state.updatedAt)))state.settings=p.settings;
+ if(p.timer&&p.timer.days){Object.entries(p.timer.days).forEach(([d,v])=>{
+  const cur=state.timer.days[d]=state.timer.days[d]||{ms:0};
+  cur.ms=Math.max(cur.ms||0,v.ms||0);
+  if(v.doneMs&&(!cur.doneMs||v.doneMs<cur.doneMs))cur.doneMs=v.doneMs;});}
+ localStorage.setItem(KEY,JSON.stringify(state));render();}
+async function gh(path,opts,token){const r=await fetch("https://api.github.com"+path,{...opts,
+ headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+token,"Content-Type":"application/json"}});
+ if(!r.ok)throw new Error("GitHub API "+r.status);return r.json();}
+let syncing=false,syncTimer=null;
+async function doSync(show){
+ const token=$("#syncToken").value.trim();let gistId=$("#syncGist").value.trim();
+ if(!token){if(show)$("#syncMsg").textContent="請先貼上 GitHub token。";return;}
+ if(syncing)return;syncing=true;
+ try{if(show)$("#syncMsg").textContent="同步中…";
+  if(gistId){const g=await gh("/gists/"+gistId,{},token),f=g.files["sf6-match-record.json"];
+   if(f)mergePayload(JSON.parse(f.truncated?await(await fetch(f.raw_url)).text():f.content));}
+  const content=JSON.stringify(payload(),null,2);
+  if(gistId)await gh("/gists/"+gistId,{method:"PATCH",body:JSON.stringify({files:{"sf6-match-record.json":{content}}})},token);
+  else{const g=await gh("/gists",{method:"POST",body:JSON.stringify({description:"SF6 對戰紀錄同步",public:false,files:{"sf6-match-record.json":{content}}})},token);gistId=g.id;}
+  localStorage.setItem(SKEY,JSON.stringify({token,gistId}));$("#syncGist").value=gistId;render();
+  $("#syncMsg").textContent=`同步完成，共 ${state.matches.length} 筆。Gist ID：${gistId}`;
+ }catch(e){$("#syncMsg").textContent="同步失敗："+e.message;}
+ syncing=false;}
+function queueSync(){const s=syncSettings();if(!s.token)return;
+ clearTimeout(syncTimer);syncTimer=setTimeout(()=>doSync(false),1500);}
+$("#syncBtn").onclick=()=>doSync(true);
+$("#syncClear").onclick=()=>{localStorage.removeItem(SKEY);$("#syncToken").value="";$("#syncGist").value="";
+ $("#syncMsg").textContent="已清除同步設定，紀錄還在。";render();};
+(function(){const s=syncSettings();$("#syncToken").value=s.token||"";$("#syncGist").value=s.gistId||"";render();
+ if(s.token&&s.gistId)doSync(false);})();
+</script></body></html>
