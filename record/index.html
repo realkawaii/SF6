@@ -30,6 +30,15 @@ small{color:#667085}.done{background:#ffe9e7!important;border-color:#f3b3ad!impo
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:8}
 .modal .box{background:#fff;border-radius:14px;padding:18px;max-width:90vw}
 input[type=password],input[type=text]{flex:1;min-width:180px}
+.toggleBtn{display:flex;width:100%;justify-content:space-between;align-items:center;font-weight:700;margin-top:12px;padding:13px 14px;text-align:left}
+.toggleBtn .arrow{color:#667085;font-weight:400}
+.toggleBody{margin-top:10px}
+.results button.resWin{background:#ffe9e7;border-color:#f3b3ad;color:#d92d20}
+.results button.resLose{background:#e6f4ef;border-color:#9fd4c0;color:#12805c}
+.results button.resDraw{background:#fff1d6;border-color:#ecd29a;color:#8a5a00}
+tr.rowWin td{background:#fff5f4}tr.rowLose td{background:#f2faf7}
+.pill{display:inline-block;min-width:28px;text-align:center;padding:2px 8px;border-radius:99px;font-weight:800}
+.pill.win{background:#d92d20;color:#fff}.pill.lose{background:#12805c;color:#fff}.pill.draw{background:#eef0f4;color:#1c1e24}
 </style></head><body><div class="wrap">
 <h1>Street Fighter 6 對戰紀錄</h1>
 <div class="row"><span class="tag" id="syncTag">本地紀錄</span>
@@ -42,8 +51,9 @@ input[type=password],input[type=text]{flex:1;min-width:180px}
 <label>每天 <input id="goalWins" type="number" min="1" style="width:70px"> W</label></div>
 <p><span class="big" id="todayW">0</span> <span id="todayLine"></span></p>
 <div class="bar"><i id="goalBar" style="width:0%"></i></div>
-<p id="goalMsg"></p><p id="streakLine"></p>
-<div id="doneList"></div></div>
+<p id="goalMsg"></p>
+<button class="toggleBtn" data-toggle="streakBody" aria-expanded="false"><span>連續達成天數</span><span class="arrow">▸</span></button>
+<div class="toggleBody" id="streakBody" hidden><p id="streakLine"></p><div id="doneList"></div></div></div>
 
 <div class="card"><h2>計時器</h2>
 <div class="row"><span class="big" id="timerText">0:00:00</span>
@@ -62,10 +72,15 @@ input[type=password],input[type=text]{flex:1;min-width:180px}
 <div class="card"><h2>統計</h2>
 <div class="row"><label>只看我的角色 <select id="filterChar"></select></label></div>
 <div class="stats" id="totals" style="margin-top:10px"></div>
-<h2 style="margin-top:16px">對各角色戰績</h2><div class="scroll"><table id="perChar"></table></div>
-<h2 style="margin-top:16px">每日統計</h2><div class="scroll"><table id="perDay"></table></div></div>
+<button class="toggleBtn" data-toggle="dayWinBody" aria-expanded="false"><span>之前每天的勝率</span><span class="arrow">▸</span></button>
+<div class="toggleBody scroll" id="dayWinBody" hidden><table id="perDayWin"></table></div>
+<button class="toggleBtn" data-toggle="perCharBody" aria-expanded="false"><span>各角色對戰勝績</span><span class="arrow">▸</span></button>
+<div class="toggleBody scroll" id="perCharBody" hidden><table id="perChar"></table></div>
+<button class="toggleBtn" data-toggle="perDayBody" aria-expanded="false"><span>每日統計</span><span class="arrow">▸</span></button>
+<div class="toggleBody scroll" id="perDayBody" hidden><table id="perDay"></table></div></div>
 
-<div class="card"><h2>對戰歷史</h2><div class="scroll"><table id="history"></table></div></div>
+<div class="card"><button class="toggleBtn" data-toggle="historyBody" aria-expanded="false" style="margin-top:0"><span>之前對戰歷史</span><span class="arrow">▸</span></button>
+<div class="toggleBody scroll" id="historyBody" hidden><table id="history"></table></div></div>
 
 <div class="card"><h2>跨裝置同步（GitHub Gist）</h2>
 <p><small>填入你自己的 GitHub token（需要 gist 權限）後，紀錄會同步到你的 secret Gist；其他裝置打開這個網址、填同一個 token 和 Gist ID，就能看到同一份紀錄。token 只存在這台裝置的瀏覽器，不會上傳到公開網站。沒填 token 時先存在這台裝置。</small></p>
@@ -73,6 +88,8 @@ input[type=password],input[type=text]{flex:1;min-width:180px}
 <input type="text" id="syncGist" placeholder="Gist ID（第一次同步自動建立）"></div>
 <div class="row" style="margin-top:8px"><button id="syncBtn" class="primary">立即同步</button>
 <button id="syncClear">清除同步設定</button><span id="syncMsg"></span></div></div>
+
+<div class="card"><h2>今天的對戰歷史</h2><div class="scroll"><table id="todayHistory"></table></div></div>
 </div>
 <div id="toast"></div>
 <div class="modal" id="modal"><div class="box"><p id="modalText"></p>
@@ -121,7 +138,12 @@ function fillSelect(el,extra){el.innerHTML=(extra?'<option value="">全部</opti
 fillSelect($("#myChar"));fillSelect($("#goalChar"));fillSelect($("#filterChar"),true);
 $("#oppGrid").innerHTML=CHARS.map(c=>`<button data-opp="${esc(c)}">${esc(c)}</button>`).join("");
 document.querySelectorAll("[data-opp]").forEach(b=>b.onclick=()=>{selOpp=b.dataset.opp;render();});
-$("#resultBtns").innerHTML=RESULTS.map((r,i)=>`<button data-r="${i}">${r[0]}</button>`).join("");
+$("#resultBtns").innerHTML=RESULTS.map((r,i)=>{const w=r[1].filter(g=>g==="W").length,l=r[1].length-w;
+ return `<button data-r="${i}" class="${w>l?"resWin":l>w?"resLose":"resDraw"}">${r[0]}</button>`;}).join("");
+document.querySelectorAll("[data-toggle]").forEach(b=>b.onclick=()=>{
+ const body=document.getElementById(b.dataset.toggle),open=body.hidden;
+ body.hidden=!open;b.setAttribute("aria-expanded",String(open));
+ b.querySelector(".arrow").textContent=open?"▾":"▸";});
 document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>addMatch(+b.dataset.r));
 $("#dateInput").value=todayKey();$("#dateInput").max=todayKey();
 $("#dateInput").onchange=render;
@@ -215,6 +237,10 @@ function render(){
    const[aw,al]=gamesWL(a),win=a.filter(m=>m.result==="W").length,los=a.filter(m=>m.result==="L").length;
    return `<tr><td>${esc(c)}</td><td>${a.length}</td><td>${win}-${los}</td><td>${pct(win,a.length)}</td><td>${aw}-${al}</td><td>${pct(aw,aw+al)}</td></tr>`;}).join("");
  const days=[...new Set([...ms.map(m=>dkey(new Date(m.time))),...Object.keys(state.timer.days)])].sort().reverse();
+ $("#perDayWin").innerHTML="<tr><th>日期</th><th>遇到</th><th>贏了幾位</th><th>對手勝率</th><th>單場 W-L</th><th>單場勝率</th></tr>"+
+  days.filter(d=>d!==k).map(d=>{const a=ms.filter(m=>dkey(new Date(m.time))===d),[aw,al]=gamesWL(a);
+   const win=a.filter(m=>m.result==="W").length;
+   return `<tr><td>${d}</td><td>${a.length}</td><td>${win}</td><td>${pct(win,a.length)}</td><td><span class="win">${aw}W</span> <span class="lose">${al}L</span></td><td>${pct(aw,aw+al)}</td></tr>`;}).join("");
  $("#perDay").innerHTML="<tr><th>日期</th><th>遊玩時間</th><th>達成用時</th><th>遇到</th><th>贏了幾位</th><th>對手勝率</th><th>單場 W-L</th><th>單場勝率</th></tr>"+
   days.map(d=>{const a=ms.filter(m=>dkey(new Date(m.time))===d),[aw,al]=gamesWL(a);
    const win=a.filter(m=>m.result==="W").length,t=state.timer.days[d]||{};
@@ -226,10 +252,15 @@ function render(){
  [...new Set(state.matches.map(m=>dkey(new Date(m.time))))].forEach(d=>{
   let acc=0;dayMatches(d,state.settings.goalChar).forEach(m=>{const b=acc;acc+=m.games.filter(g=>g==="W").length;
    if(b<state.settings.goalWins&&acc>=state.settings.goalWins)goalIds.add(m.id);});});
- $("#history").innerHTML="<tr><th>時間</th><th>我的角色</th><th>對手</th><th>結果</th><th>比分</th><th></th></tr>"+
-  [...ms].reverse().map(m=>{const d=new Date(m.time),w=m.games.filter(g=>g==="W").length;
-   const cls=m.result==="W"?"win":m.result==="L"?"lose":"";
-   return `<tr><td>${goalIds.has(m.id)?"🎯":""}${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}</td><td>${esc(m.me)}</td><td>${esc(m.opp)}</td><td class="${cls}"><b>${m.result}</b></td><td>${w}-${m.games.length-w}${m.early?"（對手離開）":""}</td><td><button onclick="delMatch(${m.id})">刪除</button></td></tr>`;}).join("");
+ const histRow=m=>{const d=new Date(m.time),w=m.games.filter(g=>g==="W").length;
+   const cls=m.result==="W"?"win":m.result==="L"?"lose":"draw";
+   const games=m.games.map(g=>`<span class="${g==="W"?"win":"lose"}"><b>${g}</b></span>`).join(" ");
+   return `<tr class="${m.result==="W"?"rowWin":m.result==="L"?"rowLose":""}"><td>${goalIds.has(m.id)?"🎯":""}${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}</td><td>${esc(m.me)}</td><td>${esc(m.opp)}</td><td><span class="pill ${cls}">${m.result}</span></td><td>${w}-${m.games.length-w} ${games}${m.early?"（對手離開）":""}</td><td><button onclick="delMatch(${m.id})">刪除</button></td></tr>`;};
+ const histHead="<tr><th>時間</th><th>我的角色</th><th>對手</th><th>結果</th><th>比分</th><th></th></tr>";
+ $("#history").innerHTML=histHead+[...ms].filter(m=>dkey(new Date(m.time))!==k).reverse().map(histRow).join("");
+ const todayMs=state.matches.filter(m=>dkey(new Date(m.time))===k);
+ $("#todayHistory").innerHTML=todayMs.length?histHead+[...todayMs].reverse().map(histRow).join("")
+  :'<tr><td>今天還沒有對戰紀錄</td></tr>';
  const s=syncSettings();
  $("#syncTag").textContent=s.token&&s.gistId?"Gist 同步已設定":"本地紀錄（未同步）";
 }
